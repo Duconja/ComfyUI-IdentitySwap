@@ -1,6 +1,7 @@
 # Model setup
 
 [Identity Swap](../README.md)
+For SDXL generation, install the [checkpoint and FaceID adapter](sdxl.md) manually.
 
 ## Additional models
 
@@ -19,5 +20,5 @@ Set `REACTOR_PATH`, `RV_INSWAPPER` or `RV_PARSER` to override the ReActor folder
 To download all additional models in advance from a standard ComfyUI installation, run the following command from the ComfyUI root. For custom model paths, use the node's automatic downloads instead.
 
 ```cmd
-venv\Scripts\python.exe custom_nodes\ComfyUI-IdentiySwap\nodes\assets.py --liveportrait
+venv\Scripts\python.exe custom_nodes\ComfyUI-IdentitySwap\nodes\assets.py --liveportrait
 ```

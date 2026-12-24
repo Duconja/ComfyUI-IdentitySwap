@@ -2,6 +2,7 @@
 
 from .nodes.photos import PhotoLoad, PhotoSwap
 from .nodes.hair import PhotoAddons
+from .nodes.generate import IdentitySwap
 from .nodes.identity import IdentityBuilder
 from .nodes.camera import CameraRealism
 from .nodes.phone import PhoneCameraFX
@@ -24,6 +25,7 @@ class ImageViewer:
 
 
 NODE_CLASS_MAPPINGS = {
+    "IDSwapSDXL": IdentitySwap,
     "IDSwapPhotoLoad": PhotoLoad,
     "IDSwapImageViewer": ImageViewer,
     "IDSwapIdentityBuilder": IdentityBuilder,
@@ -33,6 +35,7 @@ NODE_CLASS_MAPPINGS = {
     "IDSwapPhoneCameraFX": PhoneCameraFX,
 }
 NODE_DISPLAY_NAME_MAPPINGS = {
+    "IDSwapSDXL": "IS • Identity Swap (SDXL)",
     "IDSwapPhotoLoad": "IS • Load Image Gallery",
     "IDSwapImageViewer": "IS • Image Gallery",
     "IDSwapIdentityBuilder": "IS • Identity Builder",
