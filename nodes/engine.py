@@ -274,13 +274,9 @@ def prepare(
     from pathlib import Path
 
     root = Path(folder_paths.models_dir)
-    weights = Path(
-        os.getenv("RV_INSWAPPER", str(root / "insightface" / "inswapper_128.onnx"))
-    )
-    if not weights.is_file():
-        raise FileNotFoundError(
-            f"Install ReActor INSwapper at {weights} or set RV_INSWAPPER."
-        )
+    from .assets import inswapper
+
+    weights = inswapper(root)
     bgr = reference_face = None
     if face_model is None or (hair_settings and source_image is not None):
         rgb = source_image[0, ..., :3].detach().cpu().numpy()

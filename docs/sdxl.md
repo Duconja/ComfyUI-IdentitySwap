@@ -4,8 +4,8 @@
 
 ## Install once
 
-1. Install a standard full-depth SDXL base or SDXL inpainting checkpoint in `ComfyUI/models/checkpoints`. The example defaults target a four-step Lightning checkpoint with text encoders and a VAE. Select your local filename before queuing.
-2. Download [ip-adapter-faceid_sdxl.bin](https://huggingface.co/h94/IP-Adapter-FaceID/resolve/main/ip-adapter-faceid_sdxl.bin) to `ComfyUI/models/ipadapter/ip-adapter-faceid_sdxl.bin`. Use the original standard FaceID SDXL file. Plus, Portrait, SD 1.5 and other variants have incompatible inputs. Check the [model card and research restrictions](https://huggingface.co/h94/IP-Adapter-FaceID) before use. The file is loaded locally on demand.
+1. Install a standard full-depth SDXL base or SDXL inpainting checkpoint in `ComfyUI/models/checkpoints`. The example defaults target a four-step Lightning checkpoint with text encoders and a VAE. Select your local filename before queuing. The example uses the checkpoint's CLIP and VAE outputs. If your checkpoint omits either component, connect compatible loaders yourself.
+2. The first run with FaceID enabled automatically downloads [ip-adapter-faceid_sdxl.bin](https://huggingface.co/h94/IP-Adapter-FaceID/resolve/main/ip-adapter-faceid_sdxl.bin) to `ComfyUI/models/ipadapter/ip-adapter-faceid_sdxl.bin`. Use the original standard FaceID SDXL file. Plus, Portrait, SD 1.5 and other variants have incompatible inputs. Check the [model card and research restrictions](https://huggingface.co/h94/IP-Adapter-FaceID) before use. The file is loaded locally on demand.
 3. Follow the [ReActor setup](../README.md#installation) for face detection and the final swap. Automatic segmentation uses the existing [optional models](models.md).
 4. Restart ComfyUI. The node applies the FaceID LoRA inside the adapter file. Loading a second copy would double its effect. Additional style or acceleration LoRAs can go between Load Checkpoint and the node. Avoid stacking another attention replacement. No external IPAdapter nodes or CLIP Vision encoder are needed.
 

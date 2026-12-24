@@ -5,6 +5,7 @@ import sys
 from types import ModuleType, SimpleNamespace
 import tempfile
 import unittest
+from unittest.mock import patch
 from collections import Counter
 from contextlib import nullcontext
 
@@ -92,6 +93,7 @@ class TestGroups(unittest.TestCase):
             runner.map("parse", [1, 2], run)
             self.assertEqual(calls, [1, 1])
 
+    @patch.dict("os.environ", {"RV_OFFLINE": "1"})
     def test_adaptive_restore(self):
         with tempfile.TemporaryDirectory() as folder:
             restore = Restore(Path(folder), "Adaptive", dict(min_span=36, sharpness=1))

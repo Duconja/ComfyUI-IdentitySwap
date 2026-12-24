@@ -6,7 +6,7 @@ Build one standard ReActor face model from a video, a photo, or a collection of 
 
 ## Quick start
 
-1. Install Identity Swap with a working ReActor installation. Use the full buffalo_l set, including recognition, age, and both landmark models. Quality uses INSwapper 128 and downloads XSeg on first use if missing.
+1. Install Identity Swap with a working ReActor installation. Missing buffalo_l files download automatically. Builder validation downloads INSwapper 128 when needed. Quality also uses XSeg.
 2. Open the image workflow. Choose photos of **one person** in **IS • Load Image Gallery**, enter a model name and press **Build selected**. Use **Queue** for a single active image. The builder runs without an output connection. If RV Studio is installed, its Load Video node can also supply an optional `RV_VIDEO` input.
 3. Find the winner in `ComfyUI/models/reactor/faces/<name>.safetensors`. Refresh ComfyUI's model list or restart to see it in ReActor Load Face Model. Existing filenames receive a unique suffix on subsequent saves.
 

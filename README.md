@@ -17,7 +17,7 @@ git clone https://github.com/Duconja/ComfyUI-IdentitySwap.git custom_nodes/Comfy
 python -m pip install -r custom_nodes/ComfyUI-IdentitySwap/requirements.txt
 ```
 
-For FaceSwap and Identity Builder install [ComfyUI-ReActor](https://github.com/Gourieff/ComfyUI-ReActor) with the reactor_core modules, full buffalo_l and a licensed copy of inswapper_128.onnx in models/insightface. Test a basic ReActor swap first. Gallery and camera nodes work independently of ReActor.
+For FaceSwap and Identity Builder install [ComfyUI-ReActor](https://github.com/Gourieff/ComfyUI-ReActor) with the reactor_core modules. Missing [model files](docs/models.md) download on first use. Check model licenses before running. For SDXL, supply your own full checkpoint with CLIP and VAE. Gallery and camera nodes work independently of ReActor.
 
 Restart ComfyUI and refresh the browser. Look under **Identity Swap** for nodes prefixed **IS •**. Existing RV Studio workflows still use their original nodes. Optional models share the existing ComfyUI model folders. This extension uses its own gallery endpoints and analysis cache.
 

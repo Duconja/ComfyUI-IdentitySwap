@@ -40,6 +40,9 @@ def find_reactor():
         if (path / "scripts" / "reactor_swapper.py").is_file() and (
             path / "reactor_core" / "inswap.py"
         ).is_file():
+            from .assets import buffalo
+
+            buffalo(Path(folder_paths.models_dir))
             return str(path.resolve())
     raise RuntimeError(
         "ReActor installation not found. Install ReActor in ComfyUI/custom_nodes or set REACTOR_PATH to its folder."

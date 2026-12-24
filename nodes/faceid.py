@@ -1,7 +1,6 @@
 """Native ComfyUI cross-attention conditioning for h94 FaceID SDXL."""
 
 from functools import lru_cache
-from pathlib import Path
 import torch
 import torch.nn.functional as F
 
@@ -126,11 +125,8 @@ class Attention:
 def apply(model, embedding, root, strength, lora_strength, start, end):
     from comfy.lora import load_lora
 
-    path = Path(root) / "ipadapter" / FILE
-    if not path.is_file():
-        raise FileNotFoundError(
-            f"Install https://huggingface.co/h94/IP-Adapter-FaceID/resolve/main/{FILE} at {path}"
-        )
+    from .assets import ensure
+
     if not 0 <= start < end <= 1:
         raise ValueError("FaceID start must be below end.")
     if (
@@ -141,6 +137,7 @@ def apply(model, embedding, root, strength, lora_strength, start, end):
         raise ValueError(
             "Remove the other attention replacement before applying FaceID."
         )
+    path = ensure(root, "ipadapter/" + FILE)
     stamp = path.stat().st_mtime_ns
     patched = model.clone()
     if lora_strength:

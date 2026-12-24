@@ -65,13 +65,26 @@ class Restore:
                     self.net = Network(f, role="restore")
                     self.model_name = option
                     return
-        if not self.auto:
-            raise FileNotFoundError(
-                f"Install {choice} ONNX in models/facerestore_models"
-            )
-        print(
-            "[Identity Swap] Adaptive uses local detail enhancement. No compatible ONNX found."
-        )
+        from .assets import ensure
+
+        option = choices[0]
+        models = {
+            "gfpgan": "gfpgan_1.4.onnx",
+            "codeformer": "codeformer.onnx",
+            "gpen512": "gpen_bfr_512.onnx",
+            "gpen1024": "gpen_bfr_1024.onnx",
+        }
+        if option not in models:
+            raise ValueError(f"Unknown restoration model: {choice}")
+        try:
+            path = ensure(root, "facerestore_models/" + models[option])
+        except (FileNotFoundError, RuntimeError) as exc:
+            if not self.auto:
+                raise
+            print(f"[Identity Swap] Adaptive uses local detail enhancement. {exc}")
+            return
+        self.net = Network(path, role="restore")
+        self.model_name = option
 
     def prepare(self, frame, kps, source=None):
         source = kps if source is None else source

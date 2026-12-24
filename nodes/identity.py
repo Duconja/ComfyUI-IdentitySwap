@@ -2,7 +2,6 @@
 
 from collections import Counter
 import json
-import os
 from pathlib import Path
 import re
 import sys
@@ -323,13 +322,9 @@ class IdentityBuilder:
 
         targets = []
         if cfg["tests"] or cfg["self_test"]:
-            weight = Path(
-                os.getenv(
-                    "RV_INSWAPPER", str(root / "insightface" / "inswapper_128.onnx")
-                )
-            )
-            if not weight.is_file():
-                raise FileNotFoundError(f"Missing INSwapper at {weight}")
+            from .assets import inswapper
+
+            weight = inswapper(root)
             swapper = reactor.getFaceSwapModel(str(weight))
             batch = cfg["batch"] if torch.cuda.is_available() else 1
             runner = Batches(dict(batch_size=batch), Stats())
