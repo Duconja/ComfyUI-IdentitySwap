@@ -1,1 +1,47 @@
-# ComfyUI-IdentiySwap
+# ComfyUI Identity Swap
+
+Seven image nodes for ComfyUI. Select portraits, build a reusable ReActor face model, swap a face and apply camera effects. The image tools are adapted from [RV Studio](https://github.com/Duconja/RVStudio/tree/c6d7609d7854f6cfa06705b4ff676201f1510a34). You can install both packs together.
+
+**[Download the starter workflow](examples/IdentitySwap-Starter.json)** · [Model setup](docs/models.md) · [Identity Builder](docs/identity-builder.md)
+
+This first version works without diffusion. You can feed the decoded IMAGE from an existing SDXL workflow into Image FaceSwap. SDXL generation and inpainting nodes are outside this version.
+
+## Installation
+
+Use the Python environment that runs ComfyUI. From the ComfyUI directory, run the following commands.
+
+```sh
+git clone https://github.com/Duconja/ComfyUI-IdentiySwap.git custom_nodes/ComfyUI-IdentiySwap
+python -m pip install -r custom_nodes/ComfyUI-IdentiySwap/requirements.txt
+```
+
+For FaceSwap and Identity Builder install [ComfyUI-ReActor](https://github.com/Gourieff/ComfyUI-ReActor) with the reactor_core modules, full buffalo_l and a licensed copy of inswapper_128.onnx in models/insightface. Test a basic ReActor swap first. Gallery and camera nodes work independently of ReActor.
+
+Restart ComfyUI and refresh the browser. Look under **Identity Swap** for nodes prefixed **IS •**. Existing RV Studio workflows still use their original nodes. Optional models share the existing ComfyUI model folders. This extension uses its own gallery endpoints and analysis cache.
+
+## First swap
+
+1. Drop [IdentitySwap-Starter.json](examples/IdentitySwap-Starter.json) onto the canvas.
+2. Select a target in **Load Image Gallery** and choose the reference portrait in **Load Image**.
+3. Run **Queue**. The workflow previews the original and mask, then writes a PNG under output/IdentitySwap. Refresh **Image Gallery** to see the result.
+4. Enable hair or head adjustments and select a camera profile if desired. Both effects start off. For a batch, Ctrl-click individual targets or Shift-click a range and use **Queue selected**.
+
+Local gallery files selected for processing are copied to input/IdentitySwapImports. To expose additional server folders set RV_VIDEO_ROOTS to a list separated by semicolons on Windows or colons on Linux. Only expose folders you intend ComfyUI clients to read.
+
+## Nodes
+
+| Node | Purpose |
+| --- | --- |
+| Load Image Gallery | Browse server folders or pick a local folder. Search, sort, preview and queue images. |
+| Image Gallery | Browse images without executing the graph. |
+| [Identity Builder](examples/IdentitySwap-Identity-Builder.json) | Compare candidate identities from portraits. Save ReActor safetensors with optional head geometry. Also accepts an RV Studio video connection. |
+| [ReActor Image FaceSwap](examples/IdentitySwap-Image-Face-Swap.json) | Select a target face, adjust detection, occlusion, restoration, expression transfer and color matching. Outputs original, final and mask. |
+| [Image FaceSwap Add-ons](examples/IdentitySwap-Hair-Transfer.json) | Independently enable Hair Color, Hair Volume and Head Morph. |
+| [Studio FX](examples/IdentitySwap-Camera-Realism.json) | Apply a camera profile with adjustable strength. |
+| [Phone Camera FX](examples/IdentitySwap-Phone-Camera-FX.json) | Simulate smartphone capture and compression. |
+
+A connected FACE_MODEL supplies identity. A connected reference image takes priority for head shape and supplies hair measurements. Without a photo, Head Morph reads compatible embedded geometry. Classic models without geometry still work with ordinary face swapping.
+
+## Responsible use
+
+Use images and likenesses with permission and label edited results. Do not impersonate people, falsify evidence or present an edited image as an authentic photograph. Check all model licenses. No model weights are bundled. The [LivePortrait license](nodes/lp/LICENSE) is included with its implementation. Head Morph uses Face Mesh and does not require MICA or FLAME.
