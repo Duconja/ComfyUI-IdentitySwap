@@ -169,9 +169,51 @@ class GenerateTests(unittest.TestCase):
             extra["sigmas"] = [6]
             self.assertTrue(torch.equal(attention(q, q, q, extra), q))
 
+    def test_gallery_jobs_preserve_individual_sizes(self):
+        from PIL import Image
+
+        engine = importlib.import_module(self.rv.__name__ + ".nodes.engine")
+
+        class Processor:
+            def reset(self):
+                pass
+
+            def close(self):
+                pass
+
+            def __call__(self, frame):
+                return frame, False, None
+
+        with (
+            patch.object(engine, "prepare", return_value=Processor()),
+            patch.object(self.g.faceid, "apply"),
+        ):
+            for i, (w, h) in enumerate([(73, 90), (101, 83), (80, 80)]):
+                name = f"target {i}.png"
+                Image.new("RGB", (w, h), (80 + i, 45, 10)).save(
+                    Path(self.tmp.name) / name
+                )
+                (image,) = self.rv.PhotoLoad().load("input", name)
+                self.params["original_image"] = image
+                generated = self.node.run(**self.params)[0]
+                _, final, _ = self.rv.PhotoSwap().swap(generated, face_model=object())
+                self.assertEqual(final.shape, (1, h, w, 3))
+                self.assertTrue(torch.equal(final[:, 0], image[:, 0]))
+        self.assertEqual(self.sample.call_count, 3)
+
     def test_graph(self):
         graph = json.loads((ROOT / "examples/IdentitySwap-SDXL.json").read_text())
         nodes = {n["id"]: n for n in graph["nodes"]}
+        self.assertEqual(nodes[1]["type"], "IDSwapPhotoLoad")
+        self.assertEqual(nodes[4]["type"], "IDSwapSDXL")
+        self.assertEqual(nodes[5]["type"], "IDSwapPhotoSwap")
+        for source, slot, target in [(1, 0, 4), (4, 0, 5), (5, 1, 6)]:
+            self.assertTrue(
+                any(
+                    link[1:] == [source, slot, target, 0, "IMAGE"]
+                    for link in graph["links"]
+                )
+            )
         for i, a, b, c, d, t in graph["links"]:
             self.assertIn(i, nodes[a]["outputs"][b]["links"])
             self.assertEqual(nodes[c]["inputs"][d]["link"], i)

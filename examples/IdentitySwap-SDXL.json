@@ -4,15 +4,15 @@
   "nodes": [
     {
       "id": 1,
-      "type": "LoadImage",
-      "title": "Original photo",
+      "type": "IDSwapPhotoLoad",
+      "title": "01   \u2022   Choose target photos",
       "pos": [
-        0,
+        -550,
         0
       ],
       "size": [
-        340,
-        315
+        500,
+        850
       ],
       "flags": {},
       "order": 0,
@@ -20,28 +20,22 @@
       "inputs": [],
       "outputs": [
         {
-          "name": "IMAGE",
+          "name": "original_photo",
           "type": "IMAGE",
           "links": [
             1
           ],
           "slot_index": 0
-        },
-        {
-          "name": "MASK",
-          "type": "MASK",
-          "links": [],
-          "slot_index": 1
         }
       ],
       "properties": {
-        "Node name for S&R": "LoadImage"
+        "Node name for S&R": "IDSwapPhotoLoad"
       },
       "widgets_values": [
-        "",
-        "image"
+        "input",
+        ""
       ],
-      "color": "#344155",
+      "color": "#23443e",
       "bgcolor": "#222831"
     },
     {
@@ -489,9 +483,9 @@
   "config": {},
   "extra": {
     "ds": {
-      "scale": 0.65,
+      "scale": 0.5,
       "offset": [
-        70,
+        620,
         85
       ]
     }

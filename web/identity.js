@@ -191,6 +191,12 @@ async function importClip(file, signal) {
   return response.json();
 }
 
+// Only follow the target branch. A gallery on reference_image must never queue targets.
+function targetLoader(node) {
+  const source = node.type === "IDSwapSDXL" ? node : upstream(node, "original_photo");
+  return source?.type === "IDSwapSDXL" ? upstream(source, "original_image") : source;
+}
+
 function toolsForLoad(node, ui) {
   const {
     box: box,
@@ -204,8 +210,7 @@ function toolsForLoad(node, ui) {
     change: change,
   } = ui;
   box.classList.add("idswap13");
-  const swap = () =>
-    node.graph?._nodes.find((o) => o.type === "IDSwapPhotoSwap" && upstream(o, "original_photo")?.id === node.id);
+  const swap = () => node.graph?._nodes.find((o) => o.type === "IDSwapPhotoSwap" && targetLoader(o)?.id === node.id);
   const lastKey = "idswap.photo.last";
   !selected.value && folder.value === "input" && localStorage[lastKey] && (folder.value = localStorage[lastKey]);
   const search = input("search", "");
@@ -297,15 +302,18 @@ function toolsForLoad(node, ui) {
   info.className = "idswap-info";
   const thumbTools = row(search, sort, size),
     batch = button("Queue selected", async () => {
+      if (batch.disabled) return;
+      batch.disabled = true;
       try {
         const builder = node.graph?._nodes.find(
           (o) => o.type === "IDSwapIdentityBuilder" && upstream(o, "images")?.id === node.id,
         );
-        if (!swap() && builder?.rvBuild) return builder.rvBuild();
-        if (!swap()) throw Error("Connect to original_photo on IS Image FaceSwap.");
+        const target =
+          swap() || node.graph?._nodes.find((o) => o.type === "IDSwapSDXL" && targetLoader(o)?.id === node.id);
+        if (!target && builder?.rvBuild) return await builder.rvBuild();
+        if (!target) throw Error("Connect to SDXL original_image or Image FaceSwap original_photo.");
         if (!picked.size) throw Error("Ctrl / Shift + click to select thumbnails.");
-        const target = swap(),
-          keys = [...picked],
+        const keys = [...picked],
           labels = [];
         if (!server) {
           // Snapshot File objects before importing so folder changes cannot redirect a job.
@@ -318,9 +326,13 @@ function toolsForLoad(node, ui) {
           }
           status.textContent = "Imported " + files.length + " local photos";
         }
-        await target.rvRun("batch", keys, labels);
+        if (targetLoader(target)?.id !== node.id) throw Error("Gallery connection changed. Queue again.");
+        if (target.type === "IDSwapSDXL") await queuePhotos(target, status, null, "batch", keys, labels);
+        else await target.rvRun("batch", keys, labels, status);
       } catch (e) {
         status.textContent = e.message;
+      } finally {
+        batch.disabled = false;
       }
     });
   const clear = button("Clear", () => {
@@ -413,8 +425,7 @@ function toolsForLoad(node, ui) {
     card.dataset.mtime = f.mtime;
     const badge = el("small", "…");
     card.append(badge);
-    badge.textContent =
-      f.size < 1048576 ? Math.ceil(f.size / 1024) + " KB" : (f.size / 1048576).toFixed(1) + " MB";
+    badge.textContent = f.size < 1048576 ? Math.ceil(f.size / 1024) + " KB" : (f.size / 1048576).toFixed(1) + " MB";
     card.onmouseenter = () => {
       leave();
       delay = setTimeout(() => {
@@ -437,8 +448,7 @@ function toolsForLoad(node, ui) {
           const list = Array.from(grid.children).filter((b) => !b.hidden),
             i = list.indexOf(card);
           if (e.shiftKey && lastIndex >= 0)
-            for (const b of list.slice(Math.min(i, lastIndex), Math.max(i, lastIndex) + 1))
-              picked.add(b.dataset.key);
+            for (const b of list.slice(Math.min(i, lastIndex), Math.max(i, lastIndex) + 1)) picked.add(b.dataset.key);
           else picked.has(f.key) ? picked.delete(f.key) : picked.add(f.key);
           lastIndex = i;
           mark();
@@ -787,7 +797,7 @@ function mountSwap(node) {
       photo_target: v,
       photo_point: null,
     });
-    const load = upstream(node, "original_photo");
+    const load = targetLoader(node);
     load?.idswap13?.resetPoint?.();
   });
   explain(
@@ -823,16 +833,14 @@ function mountSwap(node) {
     boost:
       "128 uses one tile per face. 256, 384 and 512 use 4, 9 and 16 tiles respectively and increase processing cost.",
     restore: "Enhance facial detail after swapping. Adaptive skips small or sharp faces. Off saves time and VRAM.",
-    direct:
-      "True Batch processes the aligned swap directly and pastes once. Disable for classic ReActor blending.",
+    direct: "True Batch processes the aligned swap directly and pastes once. Disable for classic ReActor blending.",
     min_span:
       "Adaptive restoration skips faces with less than this eye spacing in the source frame. Zero disables the size check.",
     sharpness:
       "Adaptive skips faces above this Laplacian variance at 128 px. Lower values skip more faces. Zero disables this check.",
     restore_io:
       "Transfer 8-bit crops for compatible fixed-size CUDA restoration models in True Batch. Falls back to standard ONNX.",
-    reserve:
-      "Free VRAM headroom in MiB for adaptive limits. This is a scheduling estimate, not a memory guarantee.",
+    reserve: "Free VRAM headroom in MiB for adaptive limits. This is a scheduling estimate, not a memory guarantee.",
     visibility: "Blend restored details into the swapped face. Zero skips restoration.",
     color: "Match the swapped face to the original lighting and colors.",
     texture: "Bring back fine texture from the original face. High values may also bring back noise.",
@@ -1019,155 +1027,176 @@ function mountSwap(node) {
     queueMicrotask(resize);
   };
   queueMicrotask(resize);
-  node.rvRun = async (kind, keys = [], labels = []) => {
-    try {
-      const load = upstream(node, "original_photo");
-      if (load?.type !== "IDSwapPhotoLoad")
-        throw Error("Connect Load Image Gallery to original_photo to queue a batch.");
+  node.rvRun = (kind, keys = [], labels = [], galleryStatus) =>
+    queuePhotos(node, status, refs, kind, keys, labels, galleryStatus);
+  return { reload: resize };
+}
 
-      if (kind === "batch" && !keys.length && !refs.selectedOptions.length)
-        throw Error("Select reference images first.");
-      const p = await app.graphToPrompt();
-      const sub = {};
-      function add(id) {
-        if (sub[id]) return;
-        const def = p.output[id];
-        if (!def) throw Error("Missing input node " + id);
-        sub[id] = def;
-        for (const arg of Object.values(def.inputs)) Array.isArray(arg) && p.output[arg[0]] && add(arg[0]);
-      }
-      const saveIds = [];
-      {
-        let hasFinal = false;
-        for (const [id, def] of Object.entries(p.output)) {
-          if (!["SaveImage", "PreviewImage"].includes(def.class_type)) continue;
-          let link = def.inputs?.images;
-          if (!Array.isArray(link)) continue;
-          p.output[link[0]]?.class_type === "MaskToImage" && (link = p.output[link[0]].inputs.mask);
-          // Walk our image-only effects to find the originating swap output.
-          const visited = new Set();
-          while (
-            Array.isArray(link) &&
-            ["IDSwapCameraRealism", "IDSwapPhoneCameraFX"].includes(p.output[link[0]]?.class_type)
-          ) {
-            if (visited.has(link[0])) throw Error("Circular FX chain");
-            visited.add(link[0]);
-            link = p.output[link[0]].inputs.image;
-          }
-          if (!Array.isArray(link) || String(link[0]) !== String(node.id)) continue;
-          add(id);
-          if (link[1] === 1) {
-            hasFinal = true;
-            def.class_type === "SaveImage" && saveIds.push(id);
-          }
+async function queuePhotos(node, status, refs, kind, keys, labels, galleryStatus) {
+  const isSwap = node.type === "IDSwapPhotoSwap";
+  const report = (text) => {
+    status.textContent = text;
+    if (galleryStatus) galleryStatus.textContent = text;
+  };
+  try {
+    const load = targetLoader(node);
+    if (load?.type !== "IDSwapPhotoLoad") throw Error("Connect Load Image Gallery to original_photo to queue a batch.");
+
+    if (kind === "batch" && !keys.length && !refs?.selectedOptions.length)
+      throw Error("Select reference images first.");
+    const p = await app.graphToPrompt();
+    const generator = isSwap ? upstream(node, "original_photo") : node;
+    const sdxl = generator?.type === "IDSwapSDXL" ? generator : null;
+    const sub = {};
+    function add(id) {
+      if (sub[id]) return;
+      const def = p.output[id];
+      if (!def) throw Error("Missing input node " + id);
+      sub[id] = def;
+      for (const arg of Object.values(def.inputs)) Array.isArray(arg) && p.output[arg[0]] && add(arg[0]);
+    }
+    const saveIds = [];
+    {
+      let hasFinal = false;
+      for (const [id, def] of Object.entries(p.output)) {
+        if (!["SaveImage", "PreviewImage"].includes(def.class_type)) continue;
+        let link = def.inputs?.images;
+        if (!Array.isArray(link)) continue;
+        p.output[link[0]]?.class_type === "MaskToImage" && (link = p.output[link[0]].inputs.mask);
+        // Walk our image-only effects to find the originating swap output.
+        const visited = new Set();
+        while (
+          Array.isArray(link) &&
+          ["IDSwapCameraRealism", "IDSwapPhoneCameraFX"].includes(p.output[link[0]]?.class_type)
+        ) {
+          if (visited.has(link[0])) throw Error("Circular FX chain");
+          visited.add(link[0]);
+          link = p.output[link[0]].inputs.image;
         }
-        if (!hasFinal) throw Error("Connect final_image to Save Image or Preview Image.");
+        if (!Array.isArray(link)) continue;
+        const finalStage = String(link[0]) === String(node.id);
+        if (!finalStage && (!sdxl || String(link[0]) !== String(sdxl.id))) continue;
+        add(id);
+        if (finalStage && link[1] === (isSwap ? 1 : 0)) {
+          hasFinal = true;
+          def.class_type === "SaveImage" && saveIds.push(id);
+        }
       }
-      const selectedRefs = kind === "batch" ? Array.from(refs.selectedOptions, (o) => o.value) : [];
-      const src = upstream(node, "reference_image");
-      if (selectedRefs.length && (!src || src.type !== "LoadImage" || upstream(node, "face_model")))
-        throw Error("Use Load Image only for multiple references.");
-      keys.length || (keys = [null]);
-      selectedRefs.length || selectedRefs.push(null);
-      let count = 0,
-        skipped = 0;
-      // Assign positions after filtering completed jobs. Keep run IDs out of resume hashes.
-      const jobs = [],
-        snapshot = cfg(node);
-      let preparationError;
-      try {
-        for (const [photoIndex, key] of keys.entries())
-          for (const ref of selectedRefs) {
-            const output = JSON.parse(JSON.stringify(sub));
-            const args = output[node.id].inputs,
-              settings = {
-                ...snapshot,
-              };
-            if (key) {
-              const sep = key.lastIndexOf("/");
-              Object.assign(output[load.id].inputs, {
-                folder: key.slice(0, sep),
-                selected: key.slice(sep + 1),
-              });
-              delete settings.lock;
-              delete settings.photo_point;
-            }
-            if (!output[load.id].inputs.selected) throw Error("Select a photo first.");
-            ref && (output[src.id].inputs.image = ref);
-            {
-              args.options = JSON.stringify(settings);
-              const chosen = output[load.id].inputs;
-              const meta = await photoInfo("info", chosen.folder + "/" + chosen.selected);
-              const versions = [output, meta.version];
-              if (src?.type === "LoadImage" && !upstream(node, "face_model")) {
-                const reference = output[src.id].inputs.image;
-                try {
-                  if (reference) versions.push((await photoInfo("info", "input/" + reference)).version);
-                } catch {
-                  /* Some Load Image providers use virtual paths. */
-                }
-              }
-              const data = new TextEncoder().encode(JSON.stringify(versions));
-              if (crypto.subtle) {
-                const id = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", data))).join("-");
-                if (saveIds.length) {
-                  const record = localStorage.getItem("idswap.photo.done." + id);
-                  if (record && (await photoOutputsExist(record))) {
-                    skipped++;
-                    continue;
-                  }
-                }
-                settings.batch = id;
-              }
-            }
-            const label = labels[photoIndex] || output[load.id].inputs.selected;
-            jobs.push({
-              output: output,
-              settings: settings,
-              name: ref ? label + " / " + ref : label,
+      if (!hasFinal) throw Error("Connect final_image to Save Image or Preview Image.");
+    }
+    const selectedRefs = kind === "batch" && refs ? Array.from(refs.selectedOptions, (o) => o.value) : [];
+    const src = upstream(node, "reference_image");
+    if (selectedRefs.length && (!src || src.type !== "LoadImage" || upstream(node, "face_model")))
+      throw Error("Use Load Image only for multiple references.");
+    keys.length || (keys = [null]);
+    selectedRefs.length || selectedRefs.push(null);
+    let count = 0,
+      skipped = 0;
+    // Assign positions after filtering completed jobs. Keep run IDs out of resume hashes.
+    const jobs = [],
+      snapshot = cfg(node);
+    let preparationError;
+    try {
+      for (const [photoIndex, key] of keys.entries())
+        for (const ref of selectedRefs) {
+          const output = JSON.parse(JSON.stringify(sub));
+          const args = output[node.id].inputs,
+            settings = {
+              ...snapshot,
+            };
+          if (key) {
+            const sep = key.lastIndexOf("/");
+            Object.assign(output[load.id].inputs, {
+              folder: key.slice(0, sep),
+              selected: key.slice(sep + 1),
             });
+            delete settings.lock;
+            delete settings.photo_point;
           }
-      } catch (error) {
-        preparationError = error;
-      }
-      const run = Array.from(crypto.getRandomValues(new Uint32Array(4))).join("-");
-      for (const { output: output, settings: settings, name: name } of jobs) {
-        if (kind === "batch") {
-          settings.batch_run = {
-            run: run,
-            index: count,
-            total: jobs.length,
-            name: name,
-          };
-          settings.batch_run.photo = true;
-          count || (settings.batch_run.names = jobs.map((job) => job.name));
-        }
-        output[node.id].inputs.options = JSON.stringify(settings);
-        const submission = await api.queuePrompt(0, {
-          workflow: p.workflow,
-          output: output,
-        });
-        if (settings.batch && saveIds.length && submission?.prompt_id) {
-          photoJobs.size >= 2048 && photoJobs.delete(photoJobs.keys().next().value);
-          photoJobs.set(submission.prompt_id, {
-            id: settings.batch,
-            waiting: new Set(saveIds),
-            files: [],
+          if (!output[load.id].inputs.selected) throw Error("Select a photo first.");
+          ref && (output[src.id].inputs.image = ref);
+          {
+            if (isSwap) args.options = JSON.stringify(settings);
+            const chosen = output[load.id].inputs;
+            const meta = await photoInfo("info", chosen.folder + "/" + chosen.selected);
+            const versions = [output, meta.version];
+            const references = new Set([src, upstream(sdxl, "reference_image")]);
+            for (const referenceNode of references) {
+              if (referenceNode?.type !== "LoadImage") continue;
+              const reference = output[referenceNode.id]?.inputs.image;
+              try {
+                if (reference) versions.push((await photoInfo("info", "input/" + reference)).version);
+              } catch {
+                /* Some Load Image providers use virtual paths. */
+              }
+            }
+            const data = new TextEncoder().encode(JSON.stringify(versions));
+            if (crypto.subtle) {
+              const id = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", data))).join("-");
+              if (saveIds.length) {
+                const record = localStorage.getItem("idswap.photo.done." + id);
+                if (record && (await photoOutputsExist(record))) {
+                  skipped++;
+                  continue;
+                }
+              }
+              settings.batch = id;
+            }
+          }
+          const label = labels[photoIndex] || output[load.id].inputs.selected;
+          jobs.push({
+            output: output,
+            settings: settings,
+            name: ref ? label + " / " + ref : label,
           });
         }
-        count++;
-        status.textContent = "Queued " + count + " · skipped " + skipped;
-      }
-      if (preparationError) throw preparationError;
-      count || (status.textContent = "Already complete · " + skipped);
-    } catch (e) {
-      status.title = status.textContent = e.message;
-      console.error("[Identity Swap]", e);
+    } catch (error) {
+      preparationError = error;
     }
-  };
-  return {
-    reload: resize,
-  };
+    const run = Array.from(crypto.getRandomValues(new Uint32Array(4))).join("-");
+    for (const { output: output, settings: settings, name: name } of jobs) {
+      if (isSwap && kind === "batch") {
+        settings.batch_run = {
+          run: run,
+          index: count,
+          total: jobs.length,
+          name: name,
+        };
+        settings.batch_run.photo = true;
+        count || (settings.batch_run.names = jobs.map((job) => job.name));
+      }
+      if (isSwap) output[node.id].inputs.options = JSON.stringify(settings);
+      // Save Image embeds this workflow in the PNG. Match the actual queued photo.
+      const workflow = JSON.parse(JSON.stringify(p.workflow));
+      for (const item of workflow.nodes) {
+        if (String(item.id) === String(load.id)) {
+          const chosen = output[load.id].inputs;
+          item.widgets_values[0] = chosen.folder;
+          item.widgets_values[1] = chosen.selected;
+        }
+        if (selectedRefs[0] && String(item.id) === String(src.id)) item.widgets_values[0] = output[src.id].inputs.image;
+      }
+      const submission = await api.queuePrompt(0, {
+        workflow,
+        output: output,
+      });
+      if (settings.batch && saveIds.length && submission?.prompt_id) {
+        photoJobs.size >= 2048 && photoJobs.delete(photoJobs.keys().next().value);
+        photoJobs.set(submission.prompt_id, {
+          id: settings.batch,
+          waiting: new Set(saveIds),
+          files: [],
+        });
+      }
+      count++;
+      report("Queued " + count + " · skipped " + skipped);
+    }
+    if (preparationError) throw preparationError;
+    count || report("Already complete · " + skipped);
+  } catch (e) {
+    report(e.message);
+    console.error("[Identity Swap]", e);
+  }
 }
 
 function mountIdentity(node) {

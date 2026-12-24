@@ -2,6 +2,12 @@
 
 [Download the workflow](../examples/IdentitySwap-SDXL.json) and drop it onto the ComfyUI canvas. Select an original, a reference portrait and an installed checkpoint. The graph previews the edit mask and generated image, then saves the result of the final ReActor pass. To save only the SDXL result, connect its `final_image` directly to Save Image.
 
+## Queue multiple targets
+
+Connect **Load Image Gallery** to SDXL **original_image** as shown in the example. Ctrl-click or Cmd-click thumbnails to toggle them, Shift-click a range, or use **Select visible**. Press **Queue selected** in the gallery. The regular ComfyUI Queue button processes the active photo only.
+
+Each target becomes a separate prompt, preserving its own dimensions and the current SDXL seed. Choose one reference or saved identity for the run. Local folder selections are copied to `input/IdentitySwapImports`. The gallery can skip matching jobs with confirmed saved outputs. Use **Reset completed list** in Image FaceSwap to reset saved progress. The gallery also supports SDXL directly into Save Image or Preview Image without ReActor.
+
 ## Install once
 
 1. Install a standard full-depth SDXL base or SDXL inpainting checkpoint in `ComfyUI/models/checkpoints`. The example defaults target a four-step Lightning checkpoint with text encoders and a VAE. Select your local filename before queuing. The example uses the checkpoint's CLIP and VAE outputs. If your checkpoint omits either component, connect compatible loaders yourself.
