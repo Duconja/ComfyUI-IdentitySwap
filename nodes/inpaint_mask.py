@@ -39,8 +39,9 @@ def reference_hair(parser, frame, face):
     return ref, color + " hair"
 
 
-def automatic(frame, parser, region, ref, padding, feather):
-    face = detect(frame)
+def automatic(frame, parser, region, ref, padding, feather, face=None):
+    if face is None:
+        face = detect(frame)
     if face is None:
         raise ValueError(
             "No target face found. Connect a custom mask to select the area manually."

@@ -201,6 +201,75 @@ class GenerateTests(unittest.TestCase):
                 self.assertTrue(torch.equal(final[:, 0], image[:, 0]))
         self.assertEqual(self.sample.call_count, 3)
 
+    def test_pose_checks(self):
+        p = torch.tensor([[20.0, 20], [60, 20], [40, 40], [25, 60], [55, 60]]).numpy()
+        face = NS(kps=p)
+        moved = self.g.pose.mismatch
+        self.assertIsNone(moved(face, NS(kps=p + 1)))
+        self.assertTrue(moved(face, None))
+        self.assertTrue(moved(face, NS(kps=p + 14)))
+        self.assertTrue(moved(face, NS(kps=p * 1.45)))
+        turn = p * 0
+        turn[2, 0] = 5
+        self.assertEqual(
+            moved(NS(kps=p - turn), NS(kps=p + turn)), "head direction changed"
+        )
+
+    def test_pose_retry_and_fallback(self):
+        g = self.g
+        face = NS(kps=[[20, 20], [60, 20], [40, 40], [25, 60], [55, 60]])
+        self.params.update(mask=None, denoise=0.85, faceid_strength=0)
+        alpha = torch.ones(70, 87)
+        alpha[:3] = 0
+        for channels in [4, 9]:
+            self.config["in_channels"] = channels
+            self.sample.reset_mock()
+            with (
+                patch.object(g, "Masks"),
+                patch.object(g.inpaint_mask, "automatic", return_value=alpha.numpy()),
+                patch.object(
+                    g.inpaint_mask,
+                    "detect",
+                    side_effect=[face, face, None, face, None, None],
+                ),
+            ):
+                result, original, masks, preview = self.node.run(**self.params)
+            self.assertEqual(
+                [c.kwargs["denoise"] for c in self.sample.call_args_list],
+                [0.55, 0.36, 0.55, 0.36],
+            )
+            self.assertEqual(
+                [c.args[1] for c in self.sample.call_args_list], [0, 0, 1, 1]
+            )
+            noise = self.sample.call_args.args[8]["noise_mask"][0]
+            self.assertLess(noise[40, 40].item(), 0.5)
+            self.assertGreater(noise[8, 2].item(), 0.9)
+            self.assertTrue(torch.equal(result[1], original[1]))
+            self.assertGreater(result[0, 40, 40, 0].item(), 0.9)
+            self.assertTrue(torch.equal(result[:, :3], original[:, :3]))
+            self.assertTrue(torch.equal(masks[0], alpha))
+
+    def test_pose_bypass(self):
+        self.params.update(mask=None, denoise=0.85, faceid_strength=0)
+        for region, enabled in [("Full Head", False), ("Hair Only", True)]:
+            self.sample.reset_mock()
+            with (
+                patch.object(self.g, "Masks"),
+                patch.object(
+                    self.g.inpaint_mask,
+                    "automatic",
+                    return_value=torch.ones(70, 87).numpy(),
+                ),
+                patch.object(
+                    self.g.inpaint_mask, "detect", return_value=object()
+                ) as detect,
+            ):
+                self.node.run(
+                    **{**self.params, "region": region, "pose_guard": enabled}
+                )
+            self.assertEqual(detect.call_count, 2)
+            self.assertEqual(self.sample.call_args.kwargs["denoise"], 0.85)
+
     def test_graph(self):
         graph = json.loads((ROOT / "examples/IdentitySwap-SDXL.json").read_text())
         nodes = {n["id"]: n for n in graph["nodes"]}

@@ -6,7 +6,7 @@ import torch
 import torch.nn.functional as F
 import folder_paths
 
-from . import faceid, inpaint_mask
+from . import faceid, inpaint_mask, pose_guard as pose
 from .expressions import Masks
 from .identity import bgr
 
@@ -33,7 +33,7 @@ def resize(images, size):
     ).movedim(1, -1)
 
 
-def masks_for(images, mask, parser, region, hair, padding, feather, check):
+def masks_for(images, mask, parser, region, hair, padding, feather, check, targets):
     if mask is not None:
         if mask.ndim == 2:
             mask = mask.unsqueeze(0)
@@ -52,10 +52,17 @@ def masks_for(images, mask, parser, region, hair, padding, feather, check):
     result = []
     for image in images:
         check()
+        frame = bgr(image)
+        face = inpaint_mask.detect(frame)
+        if face is None:
+            raise ValueError(
+                "No target face found. Connect a custom mask to select the area manually."
+            )
+        targets.append(face)
         result.append(
             torch.from_numpy(
                 inpaint_mask.automatic(
-                    bgr(image), parser, region, hair, padding, feather
+                    frame, parser, region, hair, padding, feather, face=face
                 )
             )
         )
@@ -153,9 +160,9 @@ class IdentitySwap:
                     ),
                 ),
                 "denoise": number(
-                    0.85,
+                    0.55,
                     1.0,
-                    "Higher values redraw more of the selected area. Zero bypasses generation.",
+                    "Higher values redraw more of the selected area. Pose Guard caps this at 0.55 for automatic head and face masks. Zero bypasses generation.",
                 ),
                 "resolution": (
                     ["768", "512", "640", "896", "1024", "Original"],
@@ -183,7 +190,7 @@ class IdentitySwap:
                     ["Full Head", "Face Only", "Hair Only"],
                     {
                         "default": "Full Head",
-                        "tooltip": "Automatic target selection. An external mask overrides automatic segmentation."
+                        "tooltip": "Automatic target selection. An external mask overrides automatic segmentation.",
                     },
                 ),
                 "padding": (
@@ -220,6 +227,13 @@ class IdentitySwap:
                 ),
             },
             "optional": {
+                "pose_guard": (
+                    "BOOLEAN",
+                    dict(
+                        default=True,
+                        tooltip="Automatic Full Head and Face Only masks. Caps denoise at 0.55 and preserves target landmarks. Retries a misplaced face once, then sends the original to ReActor. Disable for unrestricted denoise.",
+                    ),
+                ),
                 "reference_image": (
                     "IMAGE",
                     {
@@ -269,6 +283,7 @@ class IdentitySwap:
         reference_image=None,
         face_model=None,
         mask=None,
+        pose_guard=True,
     ):
         from comfy.model_management import (
             throw_exception_if_processing_interrupted as check,
@@ -297,7 +312,11 @@ class IdentitySwap:
                 hair, hint = inpaint_mask.reference_hair(parser, photo, face)
                 if hint:
                     positive = ", ".join(filter(None, [positive, hint]))
-        masks = masks_for(images, mask, parser, region, hair, padding, feather, check)
+        targets = []
+        guarded = pose_guard and mask is None and region != "Hair Only"
+        masks = masks_for(
+            images, mask, parser, region, hair, padding, feather, check, targets
+        )
         preview = masks.unsqueeze(-1).expand(-1, -1, -1, 3)
         if denoise == 0 or not masks.any():
             return original_image, original_image, masks, preview
@@ -336,6 +355,8 @@ class IdentitySwap:
             noise = F.interpolate(
                 alpha[:, None], size=size, mode="bilinear", align_corners=False
             )[:, 0]
+            if guarded:
+                noise = pose.anchored_mask(noise, targets[i], h, w)
             if channels == 9:
                 p, q, latent = InpaintModelConditioning().encode(
                     pos, neg, pixels, vae, noise
@@ -343,24 +364,48 @@ class IdentitySwap:
             else:
                 p, q = pos, neg
                 latent = {"samples": vae.encode(pixels), "noise_mask": noise}
-            samples = common_ksampler(
-                model,
-                (seed + i) % (2**64),
-                steps,
-                cfg,
-                sampler_name,
-                scheduler,
-                p,
-                q,
-                latent,
-                denoise=denoise,
-            )[0]
-            decoded = vae.decode(samples["samples"]).float().cpu()
-            result = resize(decoded[..., :3], (h, w)).clamp(0, 1)
-            blend = alpha[..., None]
-            out[i : i + 1, :, :, :3] = torch.where(
-                blend > 0, torch.lerp(rgb, result, blend), rgb
-            )
+            # At 4 steps, int(4 / 0.85) == 4: Comfy would start at full noise.
+            strength = min(denoise, 0.55) if guarded else denoise
+            attempts = [strength]
+            if guarded and strength > 0.36:
+                attempts.append(0.36)
+            if guarded and strength < denoise and i == 0:
+                print(
+                    f"[IS] Pose Guard limits denoise from {denoise:.2f} to {strength:.2f}"
+                )
+            for attempt, strength in enumerate(attempts):
+                check()
+                samples = common_ksampler(
+                    model,
+                    (seed + i) % (2**64),
+                    steps,
+                    cfg,
+                    sampler_name,
+                    scheduler,
+                    p,
+                    q,
+                    latent,
+                    denoise=strength,
+                )[0]
+                decoded = vae.decode(samples["samples"]).float().cpu()
+                result = resize(decoded[..., :3], (h, w)).clamp(0, 1)
+                blend = alpha[..., None]
+                candidate = torch.where(blend > 0, torch.lerp(rgb, result, blend), rgb)
+                if guarded:
+                    check()
+                    reason = pose.mismatch(
+                        targets[i], inpaint_mask.detect(bgr(candidate[0]))
+                    )
+                    if reason:
+                        action = (
+                            "retry at 0.36"
+                            if attempt + 1 < len(attempts)
+                            else "keeping original for ReActor"
+                        )
+                        print(f"[IS] Pose Guard {i + 1}/{n}: {reason}, {action}")
+                        continue
+                out[i : i + 1, :, :, :3] = candidate
+                break
             if diagnostics:
                 print(
                     f"[IS] {i + 1}/{n} encode, sample and composite {time.perf_counter() - t:.2f}s"

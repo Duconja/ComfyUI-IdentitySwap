@@ -21,6 +21,16 @@ Each target becomes a separate prompt, preserving its own dimensions and the cur
 - **Saved model** — Disconnect both reference wires and connect a ReActor Load Face Model or Identity Builder FACE_MODEL output to both nodes. SDXL uses the normalized 512-value InsightFace embedding. The separate ReActor final pass retains its existing model-first priority, so use the same single source for both steps.
 - **Hair** — Full Head and Hair Only can estimate a color hint and allow extra mask width from a portrait. Face Only skips this. Without a portrait, reference hair analysis is skipped. The target hair is still segmented in head and hair modes. Describe hairstyle and color in the prompt as needed. For long hair extending beyond the existing silhouette, supply an expanded custom mask. FaceID alone does not encode a hairstyle.
 
+## Keep the target pose
+
+**Pose Guard** defaults to on for automatic Full Head and Face Only masks. The original target supplies position and orientation. The reference supplies identity. The sampler preserves more of the original around the eyes, nose and mouth while leaving more freedom around the head. The preview shows the final compositing mask, so you can still see the entire region being edited.
+
+ComfyUI computes the starting schedule using `int(steps / denoise)`. With four steps, 0.85 uses the full four-step schedule, which can erase the original facial layout. Pose Guard caps denoise at 0.55 even on older workflows. Lower settings still apply. For a stronger change to hair, try a separate Hair Only pass.
+
+The node detects the largest face again after compositing. It checks landmark position, scale, turn, pitch, yaw and roll against the target. If detection fails or the pose changes too far, it retries once at 0.36 with the same seed when the first strength was higher. A failed retry or a failed low-strength attempt passes the unmodified target to the next node. The console reports the reason. ReActor can still swap that original, but the SDXL preview will show no edit for that photo.
+
+These checks are approximate and add a detector pass plus an extra sampling pass on retries. Hair Only and external masks bypass the guard. Switch Pose Guard off to allow unrestricted denoise and skip validation.
+
 ## Starting settings
 
 | Checkpoint | Steps | CFG | Sampler | Scheduler |
@@ -28,7 +38,7 @@ Each target becomes a separate prompt, preserving its own dimensions and the cur
 | Four-step SDXL Lightning | 4 | 1 | euler | sgm_uniform |
 | Standard SDXL | 25 | 5 | dpmpp_2m | karras |
 
-Start with denoise 0.85, FaceID 0.85 and FaceID LoRA 0.6. Lower denoise to preserve more of the source. At CFG 1 the negative prompt usually has no effect. FaceID start and end apply to attention on the full schedule. The LoRA stays active throughout sampling. FaceID strength zero disables both identity components.
+Start with denoise 0.55, FaceID 0.85 and FaceID LoRA 0.6. Lower denoise to preserve more of the source. At CFG 1 the negative prompt usually has no effect. FaceID start and end apply to attention on the full schedule. The LoRA stays active throughout sampling. FaceID strength zero disables both identity components.
 
 The node processes the whole frame at the chosen longest edge, rounded to multiples of eight. Use 768 for a first pass or 1024 for more detail. The result is composited at original resolution. Black mask pixels stay unchanged. White selects the generated image and gray blends it with the source.
 
