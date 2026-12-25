@@ -2,6 +2,19 @@
 
 [Download the workflow](../examples/IdentitySwap-SDXL.json) and drop it onto the ComfyUI canvas. Select an original, a reference portrait and an installed checkpoint. The graph previews the edit mask and generated image, then saves the result of the final ReActor pass. To save only the SDXL result, connect its `final_image` directly to Save Image.
 
+## Final expression after SDXL or Flux
+
+[Download the separate LivePortrait workflow](../examples/IdentitySwap-Final-Expression.json). The standard SDXL example stays available for runs without a final expression pass.
+
+1. Branch the original target photo **before generation** into **Final Expression (LivePortrait) → original_image**. In the SDXL example this is the gallery output. For a Flux workflow, branch the original image before Flux edits it.
+2. Run the generated image through Image FaceSwap. Set **Expression Transfer** to **Off** there. Recheck this setting after changing FaceSwap presets.
+3. Connect FaceSwap **final_image** to **swapped_image** and optionally **swap_mask** to **swap_mask**. Send the new node's **final_image** to Save Image.
+4. Start with strength 0.85. Reduce it if facial details soften. Zero bypasses the node.
+
+The original drives facial expression. The reference portrait or FACE_MODEL supplies identity to the earlier swap. LivePortrait uses the pose of the completed swap and cannot repair a head turned the wrong way. It aligns the two faces independently, renders at 512 × 512 and blends the change back at the swapped image's resolution. BiSeNet and XSeg restrict the effect to visible facial regions.
+
+A supplied mask selects the face with the most overlap and protects pixels outside the mask. Without it the largest swapped face is used. For group shots the driver is matched by relative image position, so keep the framing similar. Empty masks and missing faces leave the affected result unchanged. Batches accept one original per result or a single shared driver. LivePortrait [weights](models.md) download on first use.
+
 ## Queue multiple targets
 
 Connect **Load Image Gallery** to SDXL **original_image** as shown in the example. Ctrl-click or Cmd-click thumbnails to toggle them, Shift-click a range, or use **Select visible**. Press **Queue selected** in the gallery. The regular ComfyUI Queue button processes the active photo only.

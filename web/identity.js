@@ -1067,11 +1067,12 @@ async function queuePhotos(node, status, refs, kind, keys, labels, galleryStatus
         const visited = new Set();
         while (
           Array.isArray(link) &&
-          ["IDSwapCameraRealism", "IDSwapPhoneCameraFX"].includes(p.output[link[0]]?.class_type)
+          ["IDSwapCameraRealism", "IDSwapPhoneCameraFX", "IDSwapFinalExpression"].includes(p.output[link[0]]?.class_type)
         ) {
           if (visited.has(link[0])) throw Error("Circular FX chain");
           visited.add(link[0]);
-          link = p.output[link[0]].inputs.image;
+          const stage = p.output[link[0]];
+          link = stage.inputs[stage.class_type === "IDSwapFinalExpression" ? "swapped_image" : "image"];
         }
         if (!Array.isArray(link)) continue;
         const finalStage = String(link[0]) === String(node.id);

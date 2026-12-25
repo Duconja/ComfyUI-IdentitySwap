@@ -462,6 +462,79 @@ class PhotoTests(unittest.TestCase):
         self.assertEqual(head.mask[100, 450], 0)
         self.assertEqual(head.protected[147, 256], 1)
 
+    def test_final_expression_workflow(self):
+        graph = json.loads(
+            (ROOT / "examples/IdentitySwap-Final-Expression.json").read_text()
+        )
+        nodes = {n["id"]: n for n in graph["nodes"]}
+        self.assertEqual(nodes[5]["widgets_values"][0], "Off")
+        self.assertEqual(nodes[9]["type"], "IDSwapFinalExpression")
+        links = [row[1:] for row in graph["links"]]
+        for link in [
+            [1, 0, 9, 1, "IMAGE"],
+            [5, 1, 9, 0, "IMAGE"],
+            [5, 2, 9, 2, "MASK"],
+            [9, 0, 6, 0, "IMAGE"],
+        ]:
+            self.assertIn(link, links)
+        for i, a, b, c, d, t in graph["links"]:
+            self.assertIn(i, nodes[a]["outputs"][b]["links"])
+            self.assertEqual(nodes[c]["inputs"][d]["link"], i)
+            self.assertEqual(nodes[c]["inputs"][d]["type"], t)
+
+    def test_final_expression_pairs(self):
+        module = self.rv.nodes.final_expression
+        portrait = importlib.import_module(self.rv.__name__ + ".nodes.portrait")
+        points = np.float32([[74, 92], [182, 92], [128, 135], [92, 182], [164, 182]])
+        face = NS(kps=points, bbox=np.float32([20, 20, 240, 240]))
+        swap = torch.zeros((2, 256, 256, 4))
+        original = torch.stack(
+            [torch.full((256, 256, 3), 0.2), torch.full((256, 256, 3), 0.6)]
+        )
+        mask = torch.zeros((2, 256, 256))
+        mask[:, 50:200, 50:200] = 1
+        node = self.rv.FinalExpression()
+        self.assertIs(node.transfer(swap, original, 0)[0], swap)
+        self.assertIs(node.transfer(swap, original, 1, mask * 0)[0], swap)
+        with self.assertRaises(ValueError):
+            node.transfer(swap, torch.ones(3, 128, 128, 3), 1)
+        driver = Mock(
+            side_effect=lambda src, dst, strength, native: np.full(
+                (1, 512, 512, 3), src[0][128, 128, 0], np.uint8
+            )
+        )
+        detect = Mock(return_value=[face])
+        with (
+            patch.object(module, "find_reactor", return_value=str(ROOT)),
+            patch.object(sys, "path", list(sys.path)),
+            patch.object(module.folder_paths, "models_dir", self.tmp.name, create=True),
+            patch.dict(
+                sys.modules,
+                {
+                    "scripts": NS(reactor_swapper=NS(analyze_faces=detect)),
+                    "reactor_core.inswap": NS(ARCFACE_STD_POINTS=points / 2 - [8, 0]),
+                },
+            ),
+            patch.object(
+                module,
+                "Masks",
+                return_value=lambda crop: (np.ones((256, 256), np.float32),),
+            ),
+            patch.object(portrait, "get_portrait", return_value=NS(generate=driver)),
+        ):
+            (final,) = node.transfer(swap, original, 1, mask)
+            self.assertTrue(torch.equal(final[mask == 0], swap[mask == 0]))
+            self.assertTrue(torch.equal(final[..., 3], swap[..., 3]))
+            self.assertTrue(
+                torch.allclose(final[:, 128, 128, :3], original[:, 128, 128])
+            )
+            detect.reset_mock()
+            (shared,) = node.transfer(swap, original[:1], 1)
+            self.assertTrue(torch.equal(shared[0], shared[1]))
+            self.assertEqual(detect.call_count, 3)
+            detect.return_value = []
+            self.assertTrue(torch.equal(node.transfer(swap, original, 1)[0], swap))
+
     def test_workflow(self):
         flow = json.loads(
             (ROOT / "examples" / "IdentitySwap-Image-Face-Swap.json").read_text(

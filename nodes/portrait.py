@@ -80,7 +80,7 @@ class Portrait:
         return runner.map("portrait", list(zip(originals, swaps)), run)
 
     @torch.inference_mode()
-    def generate(self, originals, swaps, strength):
+    def generate(self, originals, swaps, strength, *, native=False):
         n = len(swaps)
         with (
             self.lock,
@@ -120,7 +120,7 @@ class Portrait:
             feature = self.f(pair[:n])
             warped = self.w(feature, xd, xs)["out"]
             rgb = self.g(warped).float()
-            small = torch.nn.functional.avg_pool2d(rgb, 2)
+            small = rgb if native else torch.nn.functional.avg_pool2d(rgb, 2)
             # Defer scalar read until the existing download barrier.
             valid = torch.isfinite(small).all()
             result = self.transfer.download(

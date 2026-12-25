@@ -1,0 +1,571 @@
+{
+  "last_node_id": 9,
+  "last_link_id": 13,
+  "nodes": [
+    {
+      "id": 1,
+      "type": "IDSwapPhotoLoad",
+      "title": "01   \u2022   Choose target photos",
+      "pos": [
+        -550,
+        0
+      ],
+      "size": [
+        500,
+        850
+      ],
+      "flags": {},
+      "order": 0,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "original_photo",
+          "type": "IMAGE",
+          "links": [
+            1,
+            12
+          ],
+          "slot_index": 0
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "IDSwapPhotoLoad"
+      },
+      "widgets_values": [
+        "input",
+        ""
+      ],
+      "color": "#23443e",
+      "bgcolor": "#222831"
+    },
+    {
+      "id": 2,
+      "type": "LoadImage",
+      "title": "Reference identity",
+      "pos": [
+        0,
+        590
+      ],
+      "size": [
+        340,
+        315
+      ],
+      "flags": {},
+      "order": 1,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "IMAGE",
+          "type": "IMAGE",
+          "links": [
+            5,
+            7
+          ],
+          "slot_index": 0
+        },
+        {
+          "name": "MASK",
+          "type": "MASK",
+          "links": [],
+          "slot_index": 1
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "LoadImage"
+      },
+      "widgets_values": [
+        "",
+        "image"
+      ],
+      "color": "#344155",
+      "bgcolor": "#222831"
+    },
+    {
+      "type": "CheckpointLoaderSimple",
+      "properties": {
+        "Node name for S&R": "CheckpointLoaderSimple"
+      },
+      "flags": {},
+      "mode": 0,
+      "widgets_values": [
+        ""
+      ],
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "MODEL",
+          "type": "MODEL",
+          "links": [
+            2
+          ],
+          "slot_index": 0
+        },
+        {
+          "name": "CLIP",
+          "type": "CLIP",
+          "links": [
+            3
+          ],
+          "slot_index": 1
+        },
+        {
+          "name": "VAE",
+          "type": "VAE",
+          "links": [
+            4
+          ],
+          "slot_index": 2
+        }
+      ],
+      "id": 3,
+      "title": "Select SDXL checkpoint",
+      "pos": [
+        0,
+        390
+      ],
+      "size": [
+        340,
+        120
+      ],
+      "order": 2
+    },
+    {
+      "type": "IDSwapSDXL",
+      "properties": {
+        "Node name for S&R": "IDSwapSDXL"
+      },
+      "flags": {},
+      "mode": 0,
+      "widgets_values": [
+        "realistic portrait, natural skin texture, same pose, expression and lighting",
+        "",
+        0,
+        "fixed",
+        4,
+        1.0,
+        "euler",
+        "sgm_uniform",
+        0.55,
+        "768",
+        0.85,
+        0.6,
+        0.0,
+        1.0,
+        "Full Head",
+        12,
+        10,
+        true,
+        false,
+        true
+      ],
+      "inputs": [
+        {
+          "name": "original_image",
+          "type": "IMAGE",
+          "link": 1
+        },
+        {
+          "name": "model",
+          "type": "MODEL",
+          "link": 2
+        },
+        {
+          "name": "clip",
+          "type": "CLIP",
+          "link": 3
+        },
+        {
+          "name": "vae",
+          "type": "VAE",
+          "link": 4
+        },
+        {
+          "name": "reference_image",
+          "type": "IMAGE",
+          "link": 5
+        },
+        {
+          "name": "face_model",
+          "type": "FACE_MODEL",
+          "link": null
+        },
+        {
+          "name": "mask",
+          "type": "MASK",
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "name": "final_image",
+          "type": "IMAGE",
+          "links": [
+            6,
+            9
+          ],
+          "slot_index": 0
+        },
+        {
+          "name": "original_image",
+          "type": "IMAGE",
+          "links": [],
+          "slot_index": 1
+        },
+        {
+          "name": "mask",
+          "type": "MASK",
+          "links": [],
+          "slot_index": 2
+        },
+        {
+          "name": "mask_preview",
+          "type": "IMAGE",
+          "links": [
+            10
+          ],
+          "slot_index": 3
+        }
+      ],
+      "id": 4,
+      "title": "Identity Swap \u2022 SDXL",
+      "pos": [
+        435,
+        0
+      ],
+      "size": [
+        430,
+        930
+      ],
+      "order": 3
+    },
+    {
+      "id": 5,
+      "type": "IDSwapPhotoSwap",
+      "title": "ReActor \u2022 Final identity",
+      "pos": [
+        990,
+        0
+      ],
+      "size": [
+        425,
+        720
+      ],
+      "flags": {},
+      "order": 4,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "original_photo",
+          "type": "IMAGE",
+          "link": 6
+        },
+        {
+          "name": "reference_image",
+          "type": "IMAGE",
+          "link": 7
+        },
+        {
+          "name": "face_model",
+          "type": "FACE_MODEL",
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "name": "original_photo",
+          "type": "IMAGE",
+          "links": [],
+          "slot_index": 0
+        },
+        {
+          "name": "final_image",
+          "type": "IMAGE",
+          "links": [
+            11
+          ],
+          "slot_index": 1
+        },
+        {
+          "name": "swap_mask",
+          "type": "MASK",
+          "links": [
+            13
+          ],
+          "slot_index": 2
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "IDSwapPhotoSwap"
+      },
+      "widgets_values": [
+        "Off",
+        0.8,
+        "Hybrid",
+        "{\"preset\":\"Custom\",\"processing\":\"True Batch\",\"direct\":true,\"photo_detail\":true,\"boost\":256,\"detection_mode\":\"Enhanced\",\"detection_sensitivity\":0.55,\"crop_margin\":0.45,\"refinement\":0.65,\"stability\":\"Quality\",\"dual\":true,\"protection\":\"Adaptive\",\"margin\":7,\"sensitivity\":0.85,\"soft\":true,\"edge\":6,\"restore\":\"Adaptive\",\"visibility\":0.3,\"min_span\":36,\"sharpness\":180,\"color\":0.45,\"texture\":0.1,\"mouth\":0.95,\"eyes\":0.34,\"opacity\":1,\"erode\":0,\"feather\":0,\"cache\":true,\"adaptive\":true,\"reserve\":2048,\"gpu_mesh\":false,\"gpu_masks\":true,\"restore_io\":true,\"tuned\":null}"
+      ],
+      "color": "#49345b",
+      "bgcolor": "#222831"
+    },
+    {
+      "id": 6,
+      "type": "SaveImage",
+      "title": "Final image",
+      "pos": [
+        1540,
+        245
+      ],
+      "size": [
+        420,
+        470
+      ],
+      "flags": {},
+      "order": 8,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "images",
+          "type": "IMAGE",
+          "link": 8
+        }
+      ],
+      "outputs": [],
+      "properties": {
+        "Node name for S&R": "SaveImage"
+      },
+      "widgets_values": [
+        "IdentitySwap/Photo"
+      ],
+      "color": "#23443e",
+      "bgcolor": "#222831"
+    },
+    {
+      "id": 7,
+      "type": "PreviewImage",
+      "title": "SDXL before ReActor",
+      "pos": [
+        990,
+        805
+      ],
+      "size": [
+        425,
+        405
+      ],
+      "flags": {},
+      "order": 6,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "images",
+          "type": "IMAGE",
+          "link": 9
+        }
+      ],
+      "outputs": [],
+      "properties": {
+        "Node name for S&R": "PreviewImage"
+      },
+      "widgets_values": [],
+      "color": "#344155",
+      "bgcolor": "#222831"
+    },
+    {
+      "id": 8,
+      "type": "PreviewImage",
+      "title": "Edit mask",
+      "pos": [
+        1540,
+        805
+      ],
+      "size": [
+        420,
+        405
+      ],
+      "flags": {},
+      "order": 7,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "images",
+          "type": "IMAGE",
+          "link": 10
+        }
+      ],
+      "outputs": [],
+      "properties": {
+        "Node name for S&R": "PreviewImage"
+      },
+      "widgets_values": [],
+      "color": "#344155",
+      "bgcolor": "#222831"
+    },
+    {
+      "id": 9,
+      "type": "IDSwapFinalExpression",
+      "title": "Final expression \u2022 Original photo",
+      "pos": [
+        1540,
+        0
+      ],
+      "size": [
+        420,
+        170
+      ],
+      "flags": {},
+      "order": 7,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "swapped_image",
+          "type": "IMAGE",
+          "link": 11
+        },
+        {
+          "name": "original_image",
+          "type": "IMAGE",
+          "link": 12
+        },
+        {
+          "name": "swap_mask",
+          "type": "MASK",
+          "link": 13
+        }
+      ],
+      "outputs": [
+        {
+          "name": "final_image",
+          "type": "IMAGE",
+          "links": [
+            8
+          ],
+          "slot_index": 0
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "IDSwapFinalExpression"
+      },
+      "widgets_values": [
+        0.85
+      ]
+    }
+  ],
+  "links": [
+    [
+      1,
+      1,
+      0,
+      4,
+      0,
+      "IMAGE"
+    ],
+    [
+      2,
+      3,
+      0,
+      4,
+      1,
+      "MODEL"
+    ],
+    [
+      3,
+      3,
+      1,
+      4,
+      2,
+      "CLIP"
+    ],
+    [
+      4,
+      3,
+      2,
+      4,
+      3,
+      "VAE"
+    ],
+    [
+      5,
+      2,
+      0,
+      4,
+      4,
+      "IMAGE"
+    ],
+    [
+      6,
+      4,
+      0,
+      5,
+      0,
+      "IMAGE"
+    ],
+    [
+      7,
+      2,
+      0,
+      5,
+      1,
+      "IMAGE"
+    ],
+    [
+      8,
+      9,
+      0,
+      6,
+      0,
+      "IMAGE"
+    ],
+    [
+      9,
+      4,
+      0,
+      7,
+      0,
+      "IMAGE"
+    ],
+    [
+      10,
+      4,
+      3,
+      8,
+      0,
+      "IMAGE"
+    ],
+    [
+      11,
+      5,
+      1,
+      9,
+      0,
+      "IMAGE"
+    ],
+    [
+      12,
+      1,
+      0,
+      9,
+      1,
+      "IMAGE"
+    ],
+    [
+      13,
+      5,
+      2,
+      9,
+      2,
+      "MASK"
+    ]
+  ],
+  "groups": [],
+  "config": {},
+  "extra": {
+    "ds": {
+      "scale": 0.5,
+      "offset": [
+        620,
+        85
+      ]
+    }
+  },
+  "version": 0.4
+}

@@ -3,6 +3,7 @@
 from .nodes.photos import PhotoLoad, PhotoSwap
 from .nodes.hair import PhotoAddons
 from .nodes.generate import IdentitySwap
+from .nodes.final_expression import FinalExpression
 from .nodes.identity import IdentityBuilder
 from .nodes.camera import CameraRealism
 from .nodes.phone import PhoneCameraFX
@@ -25,6 +26,7 @@ class ImageViewer:
 
 
 NODE_CLASS_MAPPINGS = {
+    "IDSwapFinalExpression": FinalExpression,
     "IDSwapSDXL": IdentitySwap,
     "IDSwapPhotoLoad": PhotoLoad,
     "IDSwapImageViewer": ImageViewer,
@@ -35,6 +37,7 @@ NODE_CLASS_MAPPINGS = {
     "IDSwapPhoneCameraFX": PhoneCameraFX,
 }
 NODE_DISPLAY_NAME_MAPPINGS = {
+    "IDSwapFinalExpression": "IS • Final Expression (LivePortrait)",
     "IDSwapSDXL": "IS • Identity Swap (SDXL)",
     "IDSwapPhotoLoad": "IS • Load Image Gallery",
     "IDSwapImageViewer": "IS • Image Gallery",
