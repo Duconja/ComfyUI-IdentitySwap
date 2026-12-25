@@ -197,6 +197,116 @@ function targetLoader(node) {
   return source?.type === "IDSwapSDXL" ? upstream(source, "original_image") : source;
 }
 
+// Server folders belong to the workflow widgets. Browser File objects are
+// tab-local: serialize only a random reference, never file contents or paths.
+const localFolders = new Map();
+const favoriteEvents = new EventTarget();
+
+function folderBookmarks(node, key, status, change, showLocal) {
+  const menu = el("select");
+  const star = button("☆", toggle);
+  const session = () => localFolders.get(node.properties?.gallerySession);
+  let current = "";
+  let displayed = null;
+  function saved() {
+    try {
+      const list = JSON.parse(localStorage.getItem(key) || "[]");
+      return Array.isArray(list) ? [...new Set(list.filter(k => typeof k === "string" && k))] : [];
+    } catch {
+      return [];
+    }
+  }
+  function refresh() {
+    const list = saved();
+    menu.replaceChildren(new Option("★ Folders", ""));
+    for (const path of list) menu.add(new Option(path, path));
+    for (const [id, item] of localFolders) {
+      if (item.key === key && item.favorite) menu.add(new Option("Local · " + item.name + " (tab)", id));
+    }
+    const local = session();
+    const active = local ? local.favorite : list.includes(current);
+    star.textContent = active ? "★" : "☆";
+    star.setAttribute("aria-pressed", String(active));
+    star.disabled = !local && !current;
+    star.title = local ? "Bookmark local folder for this tab only" : "Save/remove server folder";
+  }
+  function toggle() {
+    const local = session();
+    if (local) local.favorite = !local.favorite;
+    else if (current) {
+      const list = saved();
+      try {
+        localStorage.setItem(key, JSON.stringify(list.includes(current) ? list.filter(k => k !== current) : [...list, current]));
+      } catch {
+        status.textContent = "Cannot save favorites in browser storage.";
+        return;
+      }
+    }
+    favoriteEvents.dispatchEvent(new Event(key));
+  }
+  menu.onchange = () => {
+    const id = menu.value;
+    menu.value = "";
+    if (!id) return;
+    if (localFolders.has(id)) open(id, false);
+    else change(id);
+  };
+  function open(id, restoring) {
+    const item = localFolders.get(id);
+    if (!item || item.key !== key) return false;
+    // ComfyUI can configure a node several times during one tab switch.
+    if (restoring && displayed === id) return true;
+    displayed = id;
+    if (!restoring) delete node.properties.galleryIndex;
+    node.properties.gallerySession = id;
+    current = "";
+    refresh();
+    showLocal(item.files, restoring);
+    return true;
+  }
+  const storage = e => {
+    if (!e.key || e.key === key) refresh();
+  };
+  favoriteEvents.addEventListener(key, refresh);
+  window.addEventListener("storage", storage);
+  const remove = node.onRemoved;
+  node.onRemoved = function (...args) {
+    favoriteEvents.removeEventListener(key, refresh);
+    window.removeEventListener("storage", storage);
+    return remove?.apply(this, args);
+  };
+  refresh();
+  return {
+    star, menu,
+    server(path) {
+      displayed = null;
+      current = path || "";
+      refresh();
+    },
+    clear() {
+      displayed = null;
+      delete node.properties.gallerySession;
+      delete node.properties.galleryIndex;
+      current = "";
+      refresh();
+    },
+    pick(files) {
+      if (!files.length) {
+        status.textContent = "No supported files in this folder.";
+        return;
+      }
+      const id = "local:" + crypto.getRandomValues(new Uint32Array(4)).join("-");
+      const name = files[0].webkitRelativePath?.split("/")[0] || "folder";
+      localFolders.set(id, { files, key, name, favorite: false });
+      open(id, false);
+    },
+    restore(force = false) {
+      if (force) displayed = null;
+      return open(node.properties?.gallerySession, true);
+    },
+  };
+}
+
 function toolsForLoad(node, ui) {
   const {
     box: box,
@@ -211,8 +321,6 @@ function toolsForLoad(node, ui) {
   } = ui;
   box.classList.add("idswap13");
   const swap = () => node.graph?._nodes.find((o) => o.type === "IDSwapPhotoSwap" && targetLoader(o)?.id === node.id);
-  const lastKey = "idswap.photo.last";
-  !selected.value && folder.value === "input" && localStorage[lastKey] && (folder.value = localStorage[lastKey]);
   const search = input("search", "");
   search.placeholder = "Search images";
   search.style.flex = "1";
@@ -271,33 +379,8 @@ function toolsForLoad(node, ui) {
     }
   }
   search.oninput = reorder;
-  const favs = el("select");
-  function favorites() {
-    return JSON.parse(localStorage["idswap.photo.favs"] || "[]");
-  }
-  function refreshFav() {
-    favs.replaceChildren(new Option("★ Folders", ""));
-    for (const k of favorites()) favs.add(new Option(k, k));
-    localStorage[lastKey] && favs.add(new Option("Recent · " + localStorage[lastKey], localStorage[lastKey]));
-  }
-  favs.onchange = () => {
-    favs.value && change(favs.value);
-  };
-  refreshFav();
-  const star = button(
-    "☆",
-    () => {
-      const key = folder.value;
-      if (!key) return;
-      const list = favorites();
-      localStorage["idswap.photo.favs"] = JSON.stringify(
-        list.includes(key) ? list.filter((k) => k !== key) : list.concat(key),
-      );
-      refreshFav();
-      star.textContent = favorites().includes(key) ? "★" : "☆";
-    },
-    "Save/remove server folder",
-  );
+  const bookmarks = folderBookmarks(node, "idswap.photo.favs", status, change, ui.showLocal);
+  const { star, menu: favs } = bookmarks;
   const info = el("span", "Choose a photo");
   info.className = "idswap-info";
   const thumbTools = row(search, sort, size),
@@ -506,15 +589,12 @@ function toolsForLoad(node, ui) {
       });
   }
   return {
+    bookmarks,
     fill: function (data) {
       server = true;
       loading = false;
       stamp = JSON.stringify(data);
-      if (data.key) {
-        localStorage[lastKey] = data.key;
-        refreshFav();
-      }
-      star.textContent = favorites().includes(data.key) ? "★" : "☆";
+      bookmarks.server(data.key);
       const jobs = [];
       for (const [i, b] of Array.from(grid.children).entries()) jobs.push(decorate(b, data.files[i]));
       reorder();
@@ -1686,6 +1766,7 @@ function mount(node, type) {
     up.disabled = !key;
     status.textContent = "Loading…";
     try {
+      tools?.bookmarks.server("");
       tools?.loading();
       const r = await api.fetchApi(
         "/identityswap/images/list?" +
@@ -1730,6 +1811,7 @@ function mount(node, type) {
     }
   }
   function change(key) {
+    tools?.bookmarks.clear();
     select(key, "");
     load();
   }
@@ -1741,20 +1823,24 @@ function mount(node, type) {
         .join("/"),
     );
   dirs.onchange = () => change(dirs.value);
-  refresh.onclick = load;
+  refresh.onclick = () => { if (!tools?.bookmarks.restore(true)) load(); };
   picker.onchange = async () => {
-    tools?.local();
     const files = Array.from(picker.files).filter((f) => /\.(png|jpe?g|webp|gif|bmp|avif)$/i.test(f.name));
+    if (tools) tools.bookmarks.pick(files);
+    else showLocal(files, false);
+  };
+  function showLocal(files, restoring) {
+    tools?.local();
     reset();
     const current = revision;
     grid.replaceChildren();
     dirs.replaceChildren(new Option("Local · " + (files[0]?.webkitRelativePath.split("/")[0] || "folder"), ""));
     up.disabled = false;
-    selected && select("input", "");
+    if (selected && !restoring) select("input", "");
     status.textContent =
       files.length + (viewer ? " local images" : " local images · Ctrl / Shift + click for batch");
 
-    for (const file of files) {
+    for (const [index, file] of files.entries()) {
       const blob = URL.createObjectURL(file);
       blobs.push(blob);
       const { card: card, img: img } = cardFor(file.name);
@@ -1769,6 +1855,10 @@ function mount(node, type) {
         file,
       );
       img.src = blob;
+      if (restoring && selected?.value && node.properties.galleryIndex === index) {
+        highlight(card);
+        play(file.name, "", false, blob);
+      }
       card.onclick = async () => {
         highlight(card);
         play(file.name, "", 0, blob);
@@ -1781,6 +1871,7 @@ function mount(node, type) {
         try {
           const data = await importClip(file, ctl.signal);
           if (current !== revision || ctl.signal.aborted) return;
+          if (tools) node.properties.galleryIndex = index;
           select(data.folder, data.selected);
           tools?.current(data.folder + "/" + data.selected);
           status.textContent = "Ready · " + data.selected;
@@ -1791,9 +1882,10 @@ function mount(node, type) {
       };
     }
     tools?.reorder();
-  };
+  }
   !viewer &&
     (tools = toolsForLoad(node, {
+      showLocal,
       pictures: true,
       box: box,
       header: header,
@@ -1824,6 +1916,7 @@ function mount(node, type) {
   const cb = folder.callback;
   folder.callback = function (...args) {
     cb?.apply(this, args);
+    tools?.bookmarks.clear();
     selected && (selected.value = "");
     queueMicrotask(load);
   };
@@ -1835,7 +1928,7 @@ function mount(node, type) {
     });
   const reload = () => {
     resize();
-    load();
+    if (!tools?.bookmarks.restore()) load();
   };
   const configure = node.onConfigure;
   node.onConfigure = function (...args) {

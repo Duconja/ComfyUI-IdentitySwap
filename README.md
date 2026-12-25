@@ -28,6 +28,12 @@ Restart ComfyUI and refresh the browser. Look under **Identity Swap** for nodes 
 3. Run **Queue**. The workflow previews the original and mask, then writes a PNG under output/IdentitySwap. Refresh **Image Gallery** to see the result.
 4. Enable hair or head adjustments and select a camera profile if desired. Both effects start off. For a batch, Ctrl-click individual targets or Shift-click a range and use **Queue selected**.
 
+## Loader folders and favorites
+
+Choose a folder separately on each loader and save the workflow. Each loader restores its own server folder, even when no file is selected. Use **☆** to add a shortcut and **★** to remove it. The favorites menu is shared between loaders of the same type in this pack. Choosing a shortcut changes only the current loader.
+
+Server favorites persist in this browser for the current ComfyUI address. **Local folder** selections and favorites marked **(tab)** survive workflow switches in this tab. After refreshing or closing the page, select the local folder again. For permanent access, use a server folder under `input`, `output` or a configured `RV_VIDEO_ROOTS` location.
+
 Local gallery files selected for processing are copied to input/IdentitySwapImports. To expose additional server folders set RV_VIDEO_ROOTS to a list separated by semicolons on Windows or colons on Linux. Only expose folders you intend ComfyUI clients to read.
 
 ## Nodes
